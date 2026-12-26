@@ -1,5 +1,40 @@
 # Enhanced Commit Sculpture — Technical & Artistic Documentation
 
+## Living Sculpture
+
+`commit_sculpture.html` draws every commit of the account in real time.
+
+| Part | File |
+|---|---|
+| Collector | `scripts/collect_commits.py`, run every 10 minutes by `.github/workflows/living-sculpture.yml` |
+| Data | `commits.json` on the `sculpture-data` branch, always a single commit |
+| Fallback data | `data/commits.seed.json`, used until the first snapshot exists |
+| Live updates | `assets/sculpture/data.js` |
+| Form and motion | `assets/sculpture/form.js` (geometry, shaders), `main.js` (page, camera, timeline) |
+
+**How fast it reacts.** Pushes to public repositories are read from GitHub's event stream about once
+a minute while the page is open. Private ones arrive with the next snapshot, usually within 10 to 20
+minutes. GitHub can delay both its event stream and scheduled workflows.
+
+**What is counted.** On default branches: all commits by the owner, plus commits by collaborators and
+coding agents made after the repository was created. Automation such as `github-actions` is left out,
+and forks count only the owner's own commits.
+
+**Private repositories.** `SCULPTURE_PRIVATE` in the workflow is `anonymous`: commits per day under an
+opaque id, with no name, language, message, hash or time of day. Set it to `hidden` to leave them out.
+Reading them needs a `GH_TOKEN` repository secret with read access to the contents of all repositories.
+If the token expires, public strands keep updating and the page says that private strands are paused.
+
+**Tests.** `python tests/test_collect_commits.py` and `node --test tests/data.test.mjs`
+
+**Libraries.** `assets/vendor` holds three.js 0.188 (MIT), bundled with only the parts in use, and the
+Instrument Sans typeface (OFL).
+
+---
+
+The rest of this document describes the earlier static sculptures.
+
+
 ## Overview
 
 The Enhanced Commit Sculpture system transforms git repository history into sophisticated 3D artworks that reveal multi-dimensional patterns in software development. Moving beyond simple temporal visualizations, these sculptures expose emergent behaviors, collaboration networks, and unexpected correlations in how code evolves.

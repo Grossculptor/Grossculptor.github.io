@@ -2,47 +2,50 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Generative Commit Sculpture</title>
-  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
-  <style>
-    body {
-      font-family: sans-serif;
-      margin: 2rem;
-      background-color: black;
-      color: white;
-    }
-    model-viewer {
-      width: 100%;
-      height: 500px;
-      background-color: black;
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Living Commit Sculpture by DATAsculptor</title>
+  <meta name="description" content="A 3D sculpture shaped by every GitHub commit of Dariusz Gross DATAsculptor. It grows while you watch.">
+  <meta name="theme-color" content="#000000">
+  <link rel="preload" href="assets/vendor/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="assets/vendor/three-sculpture.min.js">
+  <link rel="stylesheet" href="assets/sculpture/style.css">
 </head>
 <body>
-  <h1>Commit Activity Sculpture</h1>
-  <p>The model below is generated from the commit history of this repository.</p>
-  <model-viewer id="viewer" auto-rotate camera-controls></model-viewer>
-  <script>
-    const maxGenGuess = 10; // upper bound for available generations
+  <canvas id="stage" aria-label="3D sculpture of all commits. Drag to turn it, scroll or pinch to come closer." role="img"></canvas>
 
-    async function findLatestModel(maxGen) {
-      for (let n = maxGen; n >= 1; n--) {
-        const url = `models/commit_sculpture_gen${n}.glb`;
-        try {
-          const resp = await fetch(url, { method: 'HEAD' });
-          if (resp.ok) {
-            return url;
-          }
-        } catch (err) {
-          // ignore fetch errors and continue checking lower generations
-        }
-      }
-      return 'models/commit_sculpture.glb';
-    }
+  <header>
+    <a class="home" href="./">DATAsculptor</a>
+    <h1>Living Commit Sculpture</h1>
+    <p id="status" role="status">Gathering commits</p>
+  </header>
 
-    findLatestModel(maxGenGuess).then(url => {
-      document.getElementById('viewer').src = url;
-    });
-  </script>
+  <aside id="latest" aria-label="Latest activity">
+    <h2>Latest activity</h2>
+    <ol id="feed"></ol>
+  </aside>
+
+  <section id="detail" aria-live="polite" hidden>
+    <button id="close" type="button" aria-label="Show the whole sculpture">Close</button>
+    <h2 id="detail-name"></h2>
+    <p id="detail-text"></p>
+    <a id="detail-link" target="_blank" rel="noopener">Open on GitHub</a>
+  </section>
+
+  <div id="tip" aria-hidden="true"></div>
+
+  <footer>
+    <p class="count"><strong id="count">0</strong> <span id="count-label">commits</span></p>
+    <div class="time">
+      <button id="play" type="button">Replay growth</button>
+      <div class="track">
+        <canvas id="bars" aria-hidden="true"></canvas>
+        <input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Moment in time">
+        <div id="years" aria-hidden="true"></div>
+      </div>
+    </div>
+  </footer>
+
+  <noscript><p class="failure">This sculpture is drawn live in your browser and needs JavaScript.</p></noscript>
+  <script type="module" src="assets/sculpture/main.js"></script>
 </body>
 </html>
