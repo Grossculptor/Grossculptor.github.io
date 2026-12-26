@@ -303,7 +303,7 @@ class Page {
     const marks = [[0, date(timeline.first, monthYear)]];
     const from = new Date(timeline.first * DAY).getUTCFullYear() + 1;
     const to = new Date(timeline.today * DAY).getUTCFullYear();
-    let edge = 110 / width;
+    let edge = 135 / width;
     for (let y = from; y <= to; y++) {
       const u = timeline.at(Date.UTC(y, 0, 1) / DAY);
       if (u > edge && u < 1 - 20 / width) {
