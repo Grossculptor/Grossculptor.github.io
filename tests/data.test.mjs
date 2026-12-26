@@ -1,7 +1,7 @@
 // Run with: node --test tests/data.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CommitFeed, compose, counts, gained } from '../assets/sculpture/data.js';
+import { CommitFeed, activity, compose, counts, gained } from '../assets/sculpture/data.js';
 
 globalThis.document = { hidden: false, addEventListener() {} };
 
@@ -124,4 +124,11 @@ test('automation is not counted', () => {
   assert.equal(counts(commit('c', 'github-actions[bot]'), repo, 'Me'), false);
   assert.equal(counts(commit('c', 'claude'), repo, 'Me'), true);
   assert.equal(counts(commit('c', 'claude'), { ...repo, fork: true }, 'Me'), false);
+});
+
+test('the newest commit leads the activity, public or private', () => {
+  const recent = [{ sha: 'a', at: '2026-01-10T09:00:00Z', msg: 'x' }];
+  const first = (days) => activity(compose(snapshot({ repos: [{ ...repo, recent }, { ...hidden, days }] })))[0].repo.id;
+  assert.equal(first([[20462, 5]]), '1');
+  assert.equal(first([[20464, 1]]), 'x');
 });

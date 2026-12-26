@@ -1,5 +1,5 @@
 import * as T from '../vendor/three-sculpture.min.js';
-import { CommitFeed, DAY } from './data.js';
+import { CommitFeed, DAY, activity } from './data.js';
 import { RECENT_DAYS } from './plan.js';
 import { City } from './city.js';
 
@@ -143,7 +143,7 @@ class Page {
     const first = !this.model;
     const apply = () => {
       this.model = model;
-      this.city.setModel(model, today());
+      this.city.setModel(model, today(), activity(model)[0]?.repo.id);
       this.drawBars();
       this.renderFeed();
       if (this.selected && !this.city.building(this.selected)) this.select(null);
@@ -181,7 +181,7 @@ class Page {
     el.classList.toggle('live', state === 'live' && !this.model?.seed);
     if (!this.model) return;
     let text = state === 'live'
-      ? 'Live. New public commits land here within minutes, private ones the next day.'
+      ? 'Live. New public commits land here within minutes, private ones every two hours.'
       : 'GitHub is not answering right now. Trying again shortly.';
     if (state !== 'live' && checked) text = `Last update ${ago(new Date(checked).toISOString())}. Trying again shortly.`;
     if (this.model.seed) text = `Showing the saved city from ${date(Math.floor(Date.parse(this.model.generated) / DAY))}.`;
@@ -190,20 +190,15 @@ class Page {
   }
 
   renderFeed() {
-    const items = [];
-    for (const repo of this.model.repos) {
-      if (repo.name) {
-        for (const c of repo.recent.slice(0, 2)) items.push({ repo, at: Date.parse(c.at), top: label(repo), sub: `${ago(c.at)}: ${c.msg}` });
-      } else {
-        // Only the day is known, so sort these at its start.
-        items.push({ repo, at: repo.last * DAY, top: label(repo), sub: `${commits(repo.days.get(repo.last))} ${agoDay(repo.last)}` });
-      }
-    }
-    items.sort((a, b) => b.at - a.at || b.repo.days.get(b.repo.last) - a.repo.days.get(a.repo.last));
-    $('feed').replaceChildren(...items.slice(0, 4).map(({ repo, top, sub }) => {
+    $('feed').replaceChildren(...activity(this.model).slice(0, 4).map(({ repo, commit }, i) => {
+      const top = label(repo);
+      const sub = commit
+        ? `${ago(commit.at)}: ${commit.msg}`
+        : `${commits(repo.days.get(repo.last))} ${agoDay(repo.last)}`;
       const li = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
+      if (i === 0) button.className = 'newest';
       const name = document.createElement('span');
       const small = document.createElement('small');
       name.textContent = top;
@@ -266,8 +261,11 @@ class Page {
     const most = Math.max(...sums);
     const style = getComputedStyle(document.documentElement);
     const recent = timeline.at(timeline.today - RECENT_DAYS) * slots;
+    const { moments } = this.city;
+    const newest = moments.length ? Math.min(slots - 1, Math.floor(moments.at(-1).u * slots)) : -1;
     sums.forEach((n, i) => {
-      g.fillStyle = style.getPropertyValue(i >= recent ? '--blue' : '--ink');
+      const name = i === newest ? '--latest' : i >= recent ? '--blue' : '--ink';
+      g.fillStyle = style.getPropertyValue(name);
       const h = n ? Math.max(2, Math.sqrt(n / most) * (height - 2)) : 1;
       g.fillRect(i * 5, height - h, n ? 3.5 : 1, h);
     });
@@ -374,6 +372,15 @@ class Page {
     }
   }
 
+  /** Keeps the label on the latest commit. Runs after the camera has moved. */
+  placeLabel() {
+    const { camera, width, height } = this.stage;
+    const at = this.city.latestPoint(camera, width, height);
+    const tag = $('latest-tag');
+    tag.classList.toggle('on', Boolean(at));
+    if (at) tag.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
+  }
+
   /** While nothing new arrives, the latest buildings light up faintly in turn. */
   echo() {
     if (this.reveal < 1) return;
@@ -388,6 +395,7 @@ class Page {
       if (this.reveal >= 1) this.stop(1);
     }
     this.city.uniforms.uReveal.value = this.reveal >= 1 ? 1.1 : this.reveal;
+    this.city.markLatest(this.reveal);
     this.renderCount(dt);
     if (n % 4 === 0 && (this.pointer?.fresh || n % 24 === 0)) {
       if (this.pointer) this.pointer.fresh = false;
@@ -410,7 +418,7 @@ function setGround(stage, white) {
   $('invert').textContent = white ? 'Black ground' : 'White ground';
   const style = getComputedStyle(document.documentElement);
   const color = (name) => style.getPropertyValue(name).trim();
-  stage.setColors({ ink: color('--ink'), blue: color('--blue'), ground: color('--ground') });
+  stage.setColors({ ink: color('--ink'), blue: color('--blue'), ground: color('--ground'), latest: color('--latest') });
   document.querySelector('meta[name=theme-color]').content = color('--ground');
   try {
     localStorage.setItem('ground', white ? 'white' : 'black');
@@ -461,6 +469,7 @@ function start() {
     stage.controls.autoRotate = !calm.matches && !page.selected && !page.hovered;
     page.frame(dt, n++);
     stage.draw(calm.matches ? dt * 0.3 : dt);
+    page.placeLabel();
     stage.adapt(ms);
   });
 }

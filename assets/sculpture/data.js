@@ -43,6 +43,21 @@ export function compose(snapshot, live = new Map()) {
   };
 }
 
+/**
+ * Latest commits first. A private repository publishes only days, so its
+ * entry counts from the start of its last day.
+ */
+export function activity(model) {
+  const items = [];
+  for (const repo of model.repos) {
+    if (repo.name) {
+      for (const c of repo.recent.slice(0, 2)) items.push({ repo, at: Date.parse(c.at), commit: c });
+    } else items.push({ repo, at: repo.last * DAY, commit: null });
+  }
+  const size = ({ repo }) => repo.days.get(repo.last);
+  return items.sort((a, b) => b.at - a.at || size(b) - size(a) || (a.repo.id < b.repo.id ? -1 : 1));
+}
+
 /** Repositories that gained commits between two models. */
 export function gained(before, after) {
   if (!before || before.seed !== after.seed) return [];

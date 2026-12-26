@@ -58,26 +58,40 @@ class CollectTest(unittest.TestCase):
                       {"hushhush": [commit("b", 3), commit("c", 3)]})
         snap = cc.collect(api, "me", "anonymous", b"k", now=NOW)
         entry = snap["repos"][0]
-        self.assertEqual(set(entry), {"id", "private", "days", "v"})
+        self.assertEqual(set(entry), {"id", "private", "days"})
         self.assertEqual(entry["days"][0][1], 2)
         text = json.dumps(snap)
         for leak in ("hushhush", "secret", "22222", "10:20", "Python", "bbbb"):
             self.assertNotIn(leak, text)
 
-    def test_private_activity_shows_only_after_the_day_has_ended(self):
+    def test_private_changes_only_at_two_hour_steps(self):
         api = FakeApi([repo(1, "hushhush", True)],
                       {"hushhush": [commit("a", 9)]})
+
+        def at(hour, minute, previous=None):
+            when = NOW + dt.timedelta(hours=hour, minutes=minute)
+            return cc.collect(api, "me", "anonymous", b"k", previous, when)
+
+        first = at(10, 3)
+        # Pushed at 10:20, together with a brand new repository.
+        api.repos = [repo(1, "hushhush", True, pushed="p2"), repo(2, "newborn", True)]
+        api.mine = {"hushhush": [commit("a", 9), commit("b", 10)],
+                    "newborn": [commit("c", 10)]}
+        for minute in (23, 59):
+            self.assertTrue(cc.same_content(first, at(10, minute, first)))
+        self.assertTrue(cc.same_content(first, at(11, 53, first)))
+        # Reading everything afresh gives nothing away either.
+        self.assertTrue(cc.same_content(first, at(11, 53)))
+        second = at(12, 3, first)
+        self.assertEqual(sum(n for r in second["repos"] for _, n in r["days"]), 3)
+        self.assertEqual(second["privateAsOf"], "2026-01-10T12:00:00Z")
+
+    def test_published_repository_leaves_the_private_group_at_once(self):
+        api = FakeApi([repo(1, "thing", True)], {"thing": [commit("a", 2)]})
         first = cc.collect(api, "me", "anonymous", b"k", now=NOW)
-        api.repos = [repo(1, "hushhush", True, pushed="p2")]
-        api.mine = {"hushhush": [commit("a", 9), commit("b", 10)]}
-        later = NOW + dt.timedelta(hours=23)
-        second = cc.collect(api, "me", "anonymous", b"k", first, later)
-        self.assertTrue(cc.same_content(first, second))
-        fresh = cc.collect(api, "me", "anonymous", b"k", now=later)
-        self.assertTrue(cc.same_content(first, fresh))
-        tomorrow = NOW + dt.timedelta(days=1)
-        third = cc.collect(api, "me", "anonymous", b"k", second, tomorrow)
-        self.assertEqual(sum(n for _, n in third["repos"][0]["days"]), 2)
+        api.repos = [repo(1, "thing")]
+        second = cc.collect(api, "me", "anonymous", b"k", first, NOW)
+        self.assertEqual([r.get("name") for r in second["repos"]], ["thing"])
 
     def test_union_without_automation_or_duplicates(self):
         api = FakeApi([repo(1, "open")], {"open": [commit("a", 2)]},
