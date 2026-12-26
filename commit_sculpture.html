@@ -4,44 +4,53 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Living Commit Sculpture by DATAsculptor</title>
-  <meta name="description" content="A 3D sculpture shaped by every GitHub commit of Dariusz Gross DATAsculptor. It grows while you watch.">
+  <meta name="description" content="A growing city built from every GitHub commit of Dariusz Gross DATAsculptor. Each repository is a building, and it rises while you watch.">
   <meta name="theme-color" content="#000000">
-  <link rel="preload" href="assets/vendor/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="assets/vendor/three-sculpture.min.js">
   <link rel="stylesheet" href="assets/sculpture/style.css">
 </head>
 <body>
-  <canvas id="stage" aria-label="3D sculpture of all commits. Drag to turn it, scroll or pinch to come closer." role="img"></canvas>
+  <canvas id="stage" aria-label="3D city in which every building is a repository. Drag to turn it, scroll or pinch to come closer." role="img"></canvas>
 
   <header>
     <a class="home" href="./">DATAsculptor</a>
-    <h1>Living Commit Sculpture</h1>
+    <h1><span>Living</span> <span>Commit</span> <span>Sculpture</span></h1>
     <p id="status" role="status">Gathering commits</p>
   </header>
 
-  <aside id="latest" aria-label="Latest activity">
-    <h2>Latest activity</h2>
-    <ol id="feed"></ol>
-  </aside>
-
-  <section id="detail" aria-live="polite" hidden>
-    <button id="close" type="button" aria-label="Show the whole sculpture">Close</button>
-    <h2 id="detail-name"></h2>
-    <p id="detail-text"></p>
-    <a id="detail-link" target="_blank" rel="noopener">Open on GitHub</a>
-  </section>
+  <div id="side">
+    <section id="detail" aria-live="polite" hidden>
+      <h2 id="detail-name"></h2>
+      <p id="detail-text"></p>
+      <p><a id="detail-link" target="_blank" rel="noopener">Open on GitHub</a></p>
+      <button id="close" type="button">Show the whole city</button>
+    </section>
+    <section id="latest">
+      <h2>Latest activity</h2>
+      <ol id="feed"></ol>
+    </section>
+    <details id="key">
+      <summary>How to read the city</summary>
+      <p>Each building is a repository. Each storey is one week with commits, taller when there were more.</p>
+      <p>Bridges join repositories worked on during the same days, or one right after the other.</p>
+      <p>Each river is a year, and each dot in it is a commit.</p>
+      <p>Light blue storeys are from the last 30 days.</p>
+    </details>
+  </div>
 
   <div id="tip" aria-hidden="true"></div>
 
   <footer>
     <p class="count"><strong id="count">0</strong> <span id="count-label">commits</span></p>
-    <div class="time">
+    <div class="buttons">
       <button id="play" type="button">Replay growth</button>
-      <div class="track">
-        <canvas id="bars" aria-hidden="true"></canvas>
-        <input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Moment in time">
-        <div id="years" aria-hidden="true"></div>
-      </div>
+      <button id="invert" type="button">White ground</button>
+    </div>
+    <div class="track">
+      <canvas id="bars" aria-hidden="true"></canvas>
+      <input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Moment in time">
+      <div id="years" aria-hidden="true"></div>
     </div>
   </footer>
 

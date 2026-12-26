@@ -46,13 +46,15 @@ He has been developing [**#DATAsculpting**](https://open.substack.com/pub/mlearn
 
 ## Living Commit Sculpture
 
-**[Open the living sculpture](./commit_sculpture.html)**: every commit across all of my GitHub
-repositories, shaped into one 3D form that grows as new commits arrive.
+**[Open the living sculpture](./commit_sculpture.html)**: a growing city built from every commit
+across all of my GitHub repositories.
 
-- Height is time, colour is a repository, thickness is the number of commits.
-- New commits fly in as comets and make their strand swell.
-- Drag to turn it, hover or tap a strand to isolate it, use the timeline to replay its growth.
-- Private repositories appear only as unnamed strands with a number of commits per day.
+- Each building is a repository with its own form. Each storey is a week of work.
+- Arched bridges join repositories worked on during the same days.
+- Each river is a year, and each dot in it is a commit.
+- New commits drop from the sky and their building rises.
+- Drag to turn the city, tap a building to see its links, replay its growth, switch black and white.
+- Private repositories appear only as unnamed buildings with a number of commits per day.
 
 [How it works](./SCULPTURE_DOCUMENTATION.md#living-sculpture)
 
