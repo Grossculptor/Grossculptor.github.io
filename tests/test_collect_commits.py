@@ -64,6 +64,21 @@ class CollectTest(unittest.TestCase):
         for leak in ("hushhush", "secret", "22222", "10:20", "Python", "bbbb"):
             self.assertNotIn(leak, text)
 
+    def test_private_activity_shows_only_after_the_day_has_ended(self):
+        api = FakeApi([repo(1, "hushhush", True)],
+                      {"hushhush": [commit("a", 9)]})
+        first = cc.collect(api, "me", "anonymous", b"k", now=NOW)
+        api.repos = [repo(1, "hushhush", True, pushed="p2")]
+        api.mine = {"hushhush": [commit("a", 9), commit("b", 10)]}
+        later = NOW + dt.timedelta(hours=23)
+        second = cc.collect(api, "me", "anonymous", b"k", first, later)
+        self.assertTrue(cc.same_content(first, second))
+        fresh = cc.collect(api, "me", "anonymous", b"k", now=later)
+        self.assertTrue(cc.same_content(first, fresh))
+        tomorrow = NOW + dt.timedelta(days=1)
+        third = cc.collect(api, "me", "anonymous", b"k", second, tomorrow)
+        self.assertEqual(sum(n for _, n in third["repos"][0]["days"]), 2)
+
     def test_union_without_automation_or_duplicates(self):
         api = FakeApi([repo(1, "open")], {"open": [commit("a", 2)]},
                       {"open": [commit("a", 2), commit("b", 3, "claude"),

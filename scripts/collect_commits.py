@@ -11,7 +11,9 @@ Private repositories depend on SCULPTURE_PRIVATE:
 
   hidden     (default) nothing about them is written
   anonymous  commits per day only, under an opaque id. No name, language,
-             message, hash or time of day
+             message, hash or time of day. A day is published only
+             after it has ended (UTC), and private entries change once a
+             day, so nobody can watch the file to see when work happens
 
 Workflow logs of a public repository are public as well, so nothing here
 prints the name of a private repository, and failures are reported by status
@@ -177,10 +179,15 @@ def collect(api, owner, mode, key, previous=None, now=None) -> dict:
     for repo in list_repos(api, owner, mode == "anonymous"):
         private = repo["private"]
         rid = opaque(key, "repo", repo["id"]) if private else str(repo["id"])
-        version = opaque(
-            key, "version", repo["id"], repo["pushed_at"],
-            repo["default_branch"], repo["full_name"],
-        )
+        if private:
+            # Must not depend on pushes: a changed version would show when
+            # they happen. Private repositories are read once a day instead.
+            version = opaque(key, "daily", repo["id"], today)
+        else:
+            version = opaque(
+                key, "version", repo["id"], repo["pushed_at"],
+                repo["default_branch"], repo["full_name"],
+            )
         old = before.get(rid)
         # Trust only an entry of the same visibility, so that a repository
         # that turned private loses its published name at once.
@@ -197,6 +204,11 @@ def collect(api, owner, mode, key, previous=None, now=None) -> dict:
             if old:
                 entries.append(old)
             continue
+        if private:
+            commits = [
+                c for c in commits
+                if day_number(c["commit"]["author"]["date"]) < today
+            ]
         if not commits:
             continue
         if private:
