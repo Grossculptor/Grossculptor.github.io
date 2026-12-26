@@ -44,23 +44,23 @@ He has been developing [**#DATAsculpting**](https://open.substack.com/pub/mlearn
 
 ---
 
-## Generative Commit Sculpture
+## Living Commit Sculpture
 
-This repository includes an experimental sculpture system that transforms commit history into
-multi-dimensional 3D artworks revealing emergent patterns in development activity.
+**[Open the living sculpture](./commit_sculpture.html)**: a growing city built from every commit
+across all of my GitHub repositories.
 
-### Basic Sculpture
-View the [basic temporal sculpture](./commit_sculpture.html) showing commit frequency over time.
+- Each building is a repository with its own form. Each storey is a week of work.
+- Arched bridges join repositories worked on during the same days.
+- Each river is a year, and each dot in it is a commit.
+- New commits drop from the sky and their building rises.
+- Drag to turn the city, tap a building to see its links, replay its growth, switch black and white.
+- Private repositories appear only as unnamed buildings with a number of commits per day.
 
-### Enhanced Multi-Dimensional Sculptures
-**[View Enhanced Sculptures](./commit_sculpture_enhanced.html)** — Four aesthetic modes revealing:
-- **Organic**: Branch-like growth patterns showing human vs automation collaboration
-- **Crystalline**: Geometric formations exposing code structure and impact magnitude
-- **Rhythmic**: 24-hour wave patterns revealing temporal development rhythms
-- **Chaotic**: Emergent complexity from change magnitude and commit properties
+[How it works](./SCULPTURE_DOCUMENTATION.md#living-sculpture)
 
-Each mode visualizes 7+ data dimensions: author type, temporal patterns, file changes,
-impact magnitude, commit bursts, collaboration networks, and hour-of-day rhythms.
+### Earlier sculptures
+The [four static studies](./commit_sculpture_enhanced.html) (organic, crystalline, rhythmic, chaotic)
+were made from the history of this repository alone and do not update.
 
 ### Generate Your Own
 

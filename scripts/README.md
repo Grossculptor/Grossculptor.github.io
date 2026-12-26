@@ -26,7 +26,15 @@ The script saves a file called `commit_sculpture.glb` inside `models/` by
 default. You can view this file in the browser using `<model-viewer>` or any
 standard glTF viewer.
 
-Integrate it into a GitHub Action to regenerate the model on each push.
+## collect_commits.py
+
+Collects commits from every repository of an account into the JSON file that the
+[living sculpture](../SCULPTURE_DOCUMENTATION.md#living-sculpture) draws. Standard library only.
+
+```bash
+GH_TOKEN=TOKEN SCULPTURE_PRIVATE=anonymous \
+  python collect_commits.py --owner OWNER --output commits.json
+```
 
 ## commit_randomizer.py
 

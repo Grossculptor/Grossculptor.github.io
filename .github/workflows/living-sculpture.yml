@@ -1,0 +1,67 @@
+name: Living Commit Sculpture
+
+# Collects commits from all of the owner's repositories and publishes them as
+# one JSON file on the `sculpture-data` branch, which the page reads directly.
+# That branch always holds a single commit, so `main` stays free of data noise
+# and the site is not rebuilt.
+
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  push:
+    branches: [ main ]
+    paths:
+      - scripts/collect_commits.py
+      - .github/workflows/living-sculpture.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: living-sculpture
+
+env:
+  # hidden: public repositories only.
+  # anonymous: private ones too, as unnamed commits-per-day counts.
+  # Needs a GH_TOKEN secret that can read the private repositories.
+  SCULPTURE_PRIVATE: anonymous
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect commits
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          if git fetch --depth 1 origin sculpture-data; then
+            git show FETCH_HEAD:commits.json > previous.json
+          fi
+          python scripts/collect_commits.py \
+            --owner "$GITHUB_REPOSITORY_OWNER" \
+            --previous previous.json --output out/commits.json
+      - name: Publish when something changed
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [ -f out/commits.json ] || exit 0
+          cd out
+          git init -q -b sculpture-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add commits.json
+          git commit -qm 'Update sculpture data'
+          git push -q --force \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            sculpture-data
+      - name: Keep the schedule enabled
+        # GitHub pauses schedules in public repositories after 60 quiet days.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/living-sculpture.yml/enable"
