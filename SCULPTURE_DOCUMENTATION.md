@@ -21,8 +21,8 @@ day with any other join their nearest in time. A river is a year, as wide as its
 flows into the main stream with one dot per commit.
 
 **How fast it reacts.** Pushes to public repositories are read from GitHub's event stream about once
-a minute while the page is open. Private ones arrive with the next snapshot, usually within 10 to 20
-minutes. GitHub can delay both its event stream and scheduled workflows.
+a minute while the page is open. Private ones are added once a day, after the
+day has ended in UTC, so that the page never shows when private work happens. GitHub can delay both its event stream and scheduled workflows.
 
 **What is counted.** On default branches: all commits by the owner, plus commits by collaborators and
 coding agents made after the repository was created. Automation such as `github-actions` is left out,
@@ -30,7 +30,8 @@ and forks count only the owner's own commits.
 
 **Private repositories.** `SCULPTURE_PRIVATE` in the workflow is `anonymous`: commits per day under an
 opaque id, with no name, language, message, hash or time of day. Set it to `hidden` to leave them out.
-Reading them needs a `GH_TOKEN` repository secret with read access to the contents of all repositories.
+Reading them needs a `GH_TOKEN` repository secret: a fine-grained personal access token for all
+repositories with the permission Contents set to read-only, and no other permission.
 If the token expires, public buildings keep updating and the page says that private ones are paused.
 
 **Tests.** `python tests/test_collect_commits.py` and `node --test tests/data.test.mjs tests/plan.test.mjs`

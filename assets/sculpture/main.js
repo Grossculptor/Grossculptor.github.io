@@ -181,7 +181,7 @@ class Page {
     el.classList.toggle('live', state === 'live' && !this.model?.seed);
     if (!this.model) return;
     let text = state === 'live'
-      ? 'Live. New commits land here within minutes.'
+      ? 'Live. New public commits land here within minutes, private ones the next day.'
       : 'GitHub is not answering right now. Trying again shortly.';
     if (state !== 'live' && checked) text = `Last update ${ago(new Date(checked).toISOString())}. Trying again shortly.`;
     if (this.model.seed) text = `Showing the saved city from ${date(Math.floor(Date.parse(this.model.generated) / DAY))}.`;
