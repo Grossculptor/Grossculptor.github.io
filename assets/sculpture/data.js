@@ -178,7 +178,14 @@ export class CommitFeed {
       let changed = false;
       const since = new Date(Date.parse(generated) - 2 * DAY).toISOString();
       for (const [repo, ids] of touched) {
-        const list = await this.ask(`repos/${repo.full}/commits?per_page=100&since=${since}`);
+        const list = [];
+        // Five pages at most, to stay within the hourly limit. The next
+        // snapshot brings whatever a larger push contains beyond that.
+        for (let page = 1; page <= 5; page++) {
+          const batch = await this.ask(`repos/${repo.full}/commits?per_page=100&since=${since}&page=${page}`);
+          list.push(...batch);
+          if (batch.length < 100) break;
+        }
         ids.forEach((id) => this.handled.add(id));
         const known = new Set(repo.known);
         const mine = this.live.get(repo.id) ?? new Map();

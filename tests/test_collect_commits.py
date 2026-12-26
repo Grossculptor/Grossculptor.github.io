@@ -83,6 +83,13 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(api.commit_calls, calls)
         self.assertTrue(cc.same_content(first, second))
 
+    def test_changed_default_branch_is_read_again(self):
+        api = FakeApi([repo(1, "open")], {"open": [commit("a", 2)]})
+        first = cc.collect(api, "me", "hidden", b"k", now=NOW)
+        api.repos = [{**repo(1, "open"), "default_branch": "trunk"}]
+        second = cc.collect(api, "me", "hidden", b"k", first, NOW)
+        self.assertEqual(second["repos"][0]["branch"], "trunk")
+
     def test_repository_turned_private_loses_its_name(self):
         api = FakeApi([repo(1, "open")], {"open": [commit("a", 2)]})
         first = cc.collect(api, "me", "hidden", b"k", now=NOW)

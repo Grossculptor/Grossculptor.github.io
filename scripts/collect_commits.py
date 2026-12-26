@@ -177,7 +177,10 @@ def collect(api, owner, mode, key, previous=None, now=None) -> dict:
     for repo in list_repos(api, owner, mode == "anonymous"):
         private = repo["private"]
         rid = opaque(key, "repo", repo["id"]) if private else str(repo["id"])
-        version = opaque(key, "version", repo["id"], repo["pushed_at"])
+        version = opaque(
+            key, "version", repo["id"], repo["pushed_at"],
+            repo["default_branch"], repo["full_name"],
+        )
         old = before.get(rid)
         # Trust only an entry of the same visibility, so that a repository
         # that turned private loses its published name at once.

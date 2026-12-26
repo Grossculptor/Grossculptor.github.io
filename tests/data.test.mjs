@@ -34,7 +34,8 @@ function feed(world) {
       if (url === 'snap') return world.snapshot ? reply(world.snapshot) : reply(null, 404);
       if (url === 'seed') return reply({ ...snapshot(), seed: true });
       if (url.includes('/events/')) return world.limited ? reply(null, 403, { 'x-ratelimit-reset': '9999999999' }) : reply(world.events ?? []);
-      return reply(world.commits ?? []);
+      const page = Number(new URL(url, 'http://x').searchParams.get('page'));
+      return reply((world.commits ?? []).slice((page - 1) * 100, page * 100));
     },
   });
   return { f, out };
@@ -65,6 +66,14 @@ test('a push shows up once, and never twice', async () => {
   f.snapshotAt = 0;
   await f.tick();
   assert.deepEqual(out.models.at(-1), [8, []]);
+});
+
+test('a push of more than 100 commits is read completely', async () => {
+  const many = Array.from({ length: 130 }, (_, i) => ({ ...commit('b'), sha: String(i).padStart(10, '0').repeat(4) }));
+  const world = { snapshot: snapshot(), commits: many, events: [push('e1', '2026-01-10T10:06:00Z')] };
+  const { f, out } = feed(world);
+  await begin(f);
+  assert.equal(out.models.at(-1)[0], 137);
 });
 
 test('old pushes and other branches are ignored', async () => {
