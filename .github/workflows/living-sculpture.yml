@@ -5,6 +5,9 @@ name: Living Commit Sculpture
 # That branch always holds a single commit, so `main` stays free of data noise
 # and the site is not rebuilt.
 
+# `sculpture-clock.yml` starts it again every 30 minutes. The schedule below is
+# the backup that restarts the cycle if it ever breaks.
+
 on:
   schedule:
     - cron: '3-59/10 * * * *'
@@ -70,3 +73,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/living-sculpture.yml/enable"
+      - name: Start the clock for the next update
+        # Runs after a failed collection too, so one bad run cannot end the cycle.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          clock="repos/$GITHUB_REPOSITORY/actions/workflows/sculpture-clock.yml"
+          for status in queued waiting pending; do
+            count=$(gh api "$clock/runs?status=$status&per_page=1" --jq .total_count)
+            [ "$count" = 0 ] || { echo "A clock is already waiting."; exit 0; }
+          done
+          gh api -X POST -f ref=main "$clock/dispatches"

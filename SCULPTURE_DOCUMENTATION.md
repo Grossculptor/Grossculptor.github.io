@@ -6,7 +6,8 @@
 
 | Part | File |
 |---|---|
-| Collector | `scripts/collect_commits.py`, run every 10 minutes by `.github/workflows/living-sculpture.yml` |
+| Collector | `scripts/collect_commits.py`, run by `.github/workflows/living-sculpture.yml` |
+| Clock | `.github/workflows/sculpture-clock.yml`, starts the collector every 30 minutes |
 | Data | `commits.json` on the `sculpture-data` branch, always a single commit |
 | Fallback data | `data/commits.seed.json`, used until the first snapshot exists |
 | Live updates | `assets/sculpture/data.js` |
@@ -28,7 +29,12 @@ of their day (UTC), and a public commit of the same day comes first.
 **How fast it reacts.** Pushes to public repositories are read from GitHub's event stream about once
 a minute while the page is open. Private ones are added every two
 hours, all together at fixed times (00:00, 02:00 and so on, UTC), so the public file shows when private
-work happens to within about two hours and no closer. GitHub can delay both its event stream and scheduled workflows.
+work happens to within about two hours and no closer. GitHub can delay its event stream.
+
+**The clock.** GitHub's scheduler can start runs hours late, so each update starts a clock run, which waits
+and then starts the next update. The pause is the wait timer (30 minutes) of the `sculpture-clock`
+environment under Settings > Environments. If the timer is missing, the clock stops with a warning. Set
+the timer and run Living Commit Sculpture once from the Actions tab to start it again.
 
 **What is counted.** On default branches: all commits by the owner, plus commits by collaborators and
 coding agents made after the repository was created. Automation such as `github-actions` is left out,
