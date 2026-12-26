@@ -277,7 +277,32 @@ export function storeysOf(repo, timeline, busiest) {
   });
 }
 
-// Ten families of construction. Together with sides, twist and lean drawn
+/**
+ * For every day with commits, the storey that was the latest at that moment:
+ * the one of the busiest building of the day. `latest` names the building
+ * that holds the newest commit of all.
+ */
+export function latestStoreys(buildings, timeline, latest) {
+  const days = new Map();
+  for (const b of buildings) {
+    for (const [day, n] of b.repo.days) {
+      const best = days.get(day);
+      if (!best || n > best.n) days.set(day, { n, building: b });
+    }
+  }
+  const newest = buildings.find((b) => b.id === latest);
+  if (newest) {
+    const last = newest.repo.last;
+    for (const day of days.keys()) if (day > last) days.delete(day);
+    days.set(last, { n: 0, building: newest });
+  }
+  return [...days].sort((a, b) => a[0] - b[0]).map(([day, { building }]) => {
+    const u = timeline.at(day);
+    return { day, u, building, storey: building.storeys.findLast((s) => s.u <= u + 1e-9) ?? building.storeys[0] };
+  });
+}
+
+// Eleven families of construction. Together with sides, twist and lean drawn
 // from the building's own number, no two come out alike.
 //   size   half-width at relative height t
 //   bays   arches per side

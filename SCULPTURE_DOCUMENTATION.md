@@ -20,9 +20,15 @@ received commits on the same days. The strongest bridges connect every repositor
 day with any other join their nearest in time. A river is a year, as wide as its number of commits, and
 flows into the main stream with one dot per commit.
 
+Orange (`--latest`, #FA961E) always marks the latest commit in the published data: its storey, its dot in
+the river, its entry in the activity list and its place on the timeline. During a replay it marks the
+latest commit of that moment. A private repository publishes no times, so its commits count from the start
+of their day (UTC), and a public commit of the same day comes first.
+
 **How fast it reacts.** Pushes to public repositories are read from GitHub's event stream about once
-a minute while the page is open. Private ones are added once a day, after the
-day has ended in UTC, so that the page never shows when private work happens. GitHub can delay both its event stream and scheduled workflows.
+a minute while the page is open. Private ones are added every two
+hours, all together at fixed times (00:00, 02:00 and so on, UTC), so the public file shows when private
+work happens to within about two hours and no closer. GitHub can delay both its event stream and scheduled workflows.
 
 **What is counted.** On default branches: all commits by the owner, plus commits by collaborators and
 coding agents made after the repository was created. Automation such as `github-actions` is left out,

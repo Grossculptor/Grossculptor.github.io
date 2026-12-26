@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  Timeline, build, linkRepos, placeBuildings, planRivers, storeysOf,
+  Timeline, build, latestStoreys, linkRepos, placeBuildings, planRivers, storeysOf,
 } from '../assets/sculpture/plan.js';
 
 const repo = (id, days) => {
@@ -84,5 +84,18 @@ test('every family of building gives finite geometry', () => {
       });
       assert.ok(members > 8 && height > 0);
     }
+  }
+});
+
+test('the latest commit is marked, now and at every moment before', () => {
+  const buildings = repos.map((r) => ({ id: r.id, repo: r, storeys: storeysOf(r, timeline, 10) }));
+  const moments = latestStoreys(buildings, timeline, '0');
+  const last = moments.at(-1);
+  assert.equal(last.building.id, '0');
+  assert.equal(last.day, TODAY);
+  assert.equal(last.storey, last.building.storeys.at(-1));
+  for (const m of moments) {
+    assert.ok(m.building.repo.days.has(m.day));
+    assert.ok(m.storey.u <= m.u + 1e-9);
   }
 });

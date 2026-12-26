@@ -4,13 +4,14 @@
 //   storey     one week with commits, light blue when recent
 //   bridge     two repositories worked on during the same days
 //   river      one year, with one dot per commit
+//   orange     always the latest commit, also while the past is replayed
 //
 // Every member is a flat strip that faces the viewer, so lines keep their
 // weight on any screen. All motion runs on the GPU.
 
 import * as T from '../vendor/three-sculpture.min.js';
 import {
-  Timeline, build, hash, linkRepos, placeBuildings, planRivers, sidesOf, storeysOf,
+  Timeline, build, hash, latestStoreys, linkRepos, placeBuildings, planRivers, sidesOf, storeysOf,
 } from './plan.js';
 
 const MAX_BUILDINGS = 256;
@@ -23,7 +24,8 @@ const FALL = 1.5;
 const COMMON = /* glsl */ `
   uniform highp sampler2D uSites; // x, z, stretch, heat | dim, -, -, -
   uniform float uTime, uReveal;
-  uniform vec3 uInk, uBlue, uGround;
+  uniform vec3 uInk, uBlue, uGround, uOrange;
+  uniform vec3 uLatest; // building, moment of its storey, moment of the day
 
   vec4 site(float i) { return texelFetch(uSites, ivec2(int(i + .5), 0), 0); }
   float dimmed(float i) { return texelFetch(uSites, ivec2(int(i + .5), 1), 0).r; }
@@ -33,6 +35,9 @@ const COMMON = /* glsl */ `
     float a = .05 * sin(uTime * .4 + i * 1.7 + p.y * .55) * min(p.y, 3.);
     float c = cos(a), k = sin(a);
     return vec3(s.x + p.x * c - p.z * k, p.y * s.z, s.y + p.x * k + p.z * c);
+  }
+  float latest(float building, float moment) {
+    return step(abs(building - uLatest.x), .5) * step(abs(moment - uLatest.y), 1e-6);
   }
   float haze(float depth) { return 1. - .78 * smoothstep(uFar.x, uFar.y, depth); }
 `;
@@ -44,6 +49,8 @@ export class City {
     this.time = 0;
     this.buildings = [];
     this.links = [];
+    this.moments = [];
+    this.latest = null;
     this.drops = [];
     this.sites = new Float32Array(MAX_BUILDINGS * 2 * 4);
     this.siteTexture = new T.DataTexture(this.sites, MAX_BUILDINGS, 2, T.RGBAFormat, T.FloatType);
@@ -54,6 +61,8 @@ export class City {
       uInk: { value: new T.Color() },
       uBlue: { value: new T.Color() },
       uGround: { value: new T.Color() },
+      uOrange: { value: new T.Color() },
+      uLatest: { value: new T.Vector3(-9, -9, -9) },
       uScreen: { value: new T.Vector2(1, 1) },
       uFar: { value: new T.Vector2(1, 2) },
       uDpr: { value: 1 },
@@ -68,9 +77,9 @@ export class City {
     this.makeDrops();
   }
 
-  setColors({ ink, blue, ground }) {
+  setColors({ ink, blue, ground, latest }) {
     // The page works in screen colours, without a lighting step in between.
-    for (const [name, value] of [['uInk', ink], ['uBlue', blue], ['uGround', ground]]) {
+    for (const [name, value] of [['uInk', ink], ['uBlue', blue], ['uGround', ground], ['uOrange', latest]]) {
       this.uniforms[name].value.setStyle(value).convertLinearToSRGB();
     }
   }
@@ -89,7 +98,8 @@ export class City {
     g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.instanceCount = 0;
-    this.members = new T.Mesh(g, this.material(`
+    const shader = (top) => [`
+      ${top ? '#define LATEST' : ''}
       ${HEAD}
       uniform vec2 uScreen;
       uniform float uDpr;
@@ -124,9 +134,16 @@ export class City {
         vec2 off = vec2(-dir.y, dir.x) * position.y * (vWidth * .5 + 1.) + dir * (position.x * 2. - 1.) * vWidth * .4;
         p.xy += off / uScreen * 2. * p.w;
         gl_Position = p;
+        #ifdef LATEST
+          if (aOwner.y > -.5 || latest(aOwner.x, aGrow.y) < .5) gl_Position = vec4(2., 2., 2., 1.);
+        #endif
         vAcross = position.y * (vWidth * .5 + 1.);
         vColor = mix(uInk, uBlue, clamp(aGrow.w + heat, 0., 1.));
         vAlpha = step(.001, g) * haze(p.w) * mix(.5, .95, clamp(aGrow.z - .7, 0., 1.)) * (1. - dim * .9);
+        #ifdef LATEST
+          vColor = uOrange;
+          vAlpha = step(.001, g);
+        #endif
       }`, `
       varying vec3 vColor;
       varying float vAlpha, vAcross, vWidth;
@@ -134,10 +151,15 @@ export class City {
         float edge = clamp(vWidth * .5 + .5 - abs(vAcross), 0., 1.);
         gl_FragColor = vec4(vColor, vAlpha * edge);
         if (gl_FragColor.a < .004) discard;
-      }`));
+      }`];
+    this.members = new T.Mesh(g, this.material(...shader(false)));
     this.members.frustumCulled = false;
     this.members.renderOrder = 4;
-    this.group.add(this.members);
+    // The latest storey once more, on top of everything in front of it.
+    const top = new T.Mesh(g, this.material(...shader(true)));
+    top.frustumCulled = false;
+    top.renderOrder = 7;
+    this.group.add(this.members, top);
   }
 
   makePanels() {
@@ -156,6 +178,9 @@ export class City {
         gl_Position = q;
         vColor = mix(uInk, uBlue, clamp(aGrow.w + s.w, 0., 1.));
         vAlpha = g * aAlpha * haze(q.w) * (1. - dimmed(aGrow.z) * .92) * (1. + s.w);
+        float isLatest = latest(aGrow.z, aGrow.y);
+        vColor = mix(vColor, uOrange, isLatest);
+        vAlpha = mix(vAlpha, g * max(aAlpha, .22), isLatest);
       }`, `
       varying vec3 vColor;
       varying float vAlpha;
@@ -205,8 +230,8 @@ export class City {
       uniform highp sampler2D uPaths;
       uniform float uDpr;
       attribute vec4 aRide; // path, start, lane, speed
-      attribute float aBorn;
-      varying float vAlpha;
+      attribute vec2 aBorn; // moment, first commit of its day
+      varying float vAlpha, vLatest;
       void main() {
         float s = fract(aRide.y + uTime * aRide.w) * ${(PATH - 1).toFixed(1)};
         int i = int(floor(s)), r = int(aRide.x + .5);
@@ -219,13 +244,17 @@ export class City {
         vec4 q = projectionMatrix * viewMatrix * vec4(at.x, .015, at.y, 1.);
         gl_Position = q;
         float ends = smoothstep(0., 9., s) * (1. - smoothstep(${PATH - 12}., ${PATH - 1}., s));
-        vAlpha = ends * step(aBorn, uReveal) * haze(q.w) * .85;
-        gl_PointSize = uDpr * clamp(uFar.x / q.w, .6, 2.6) * 1.7;
+        vAlpha = ends * step(aBorn.x, uReveal) * haze(q.w) * .85;
+        vLatest = aBorn.y * step(abs(aBorn.x - uLatest.z), 1e-6);
+        vAlpha = mix(vAlpha, ends, vLatest);
+        gl_PointSize = uDpr * clamp(uFar.x / q.w, .6, 2.6) * mix(1.7, 7., vLatest);
       }`, `
-      uniform vec3 uInk;
+      uniform vec3 uInk, uOrange;
       uniform float uFocusing;
-      varying float vAlpha;
-      void main() { gl_FragColor = vec4(uInk, vAlpha * (1. - .7 * uFocusing)); }`));
+      varying float vAlpha, vLatest;
+      void main() {
+        gl_FragColor = vec4(mix(uInk, uOrange, vLatest), vAlpha * (1. - .7 * uFocusing * (1. - vLatest)));
+      }`));
     this.dots.frustumCulled = false;
     this.dots.renderOrder = 2;
     this.group.add(this.dots);
@@ -274,11 +303,11 @@ export class City {
         vSize = aSize;
         gl_PointSize = uDpr * clamp(uFar.x / q.w, .6, 2.6) * aSize * 11.;
       }`, `
-      uniform vec3 uInk, uBlue;
+      uniform vec3 uOrange;
       varying float vSize;
       void main() {
         if (vSize < .001) discard;
-        gl_FragColor = vec4(vSize > .9 ? uInk : uBlue, vSize);
+        gl_FragColor = vec4(uOrange, vSize);
       }`));
     this.dropPoints.frustumCulled = false;
     this.dropPoints.renderOrder = 6;
@@ -287,7 +316,7 @@ export class City {
 
   // ---- building the plan
 
-  setModel(model, today) {
+  setModel(model, today, latest) {
     const timeline = new Timeline(model, today);
     this.timeline = timeline;
     const repos = [...model.repos]
@@ -400,6 +429,7 @@ export class City {
     this.fill(this.panels, { position: [p.position, 3], aGrow: [p.grow, 4], aAlpha: [p.alpha, 1] });
     this.fill(this.signals, { position: [s.from, 3], aTo: [s.to, 3], aRide: [s.ride, 4], aOwner: [s.owner, 2] });
     this.fillRivers();
+    this.moments = latestStoreys(this.buildings, timeline, latest);
     this.focus(this.focused);
     this.writeSites();
   }
@@ -465,9 +495,9 @@ export class City {
         const count = this.timeline.perDay[day - this.timeline.first];
         for (let c = 0; c < count; c++) {
           const seed = day * 0.37 + c * 1.93;
-          if (keep < 1 && hash(seed + 0.7) > keep) continue;
+          if (c && keep < 1 && hash(seed + 0.7) > keep) continue;
           ride.push(row, hash(seed), hash(seed + 0.31) * 2 - 1, (0.42 + 0.3 * hash(seed + 0.53)) / all);
-          born.push(this.timeline.at(day));
+          born.push(this.timeline.at(day), c ? 0 : 1);
         }
       }
     });
@@ -476,7 +506,7 @@ export class City {
     texture.needsUpdate = true;
     this.uniforms.uPaths.value = texture;
     // Points need a position to be counted, even though the path sets it.
-    this.fill(this.dots, { position: [new Float32Array(born.length * 3), 3], aRide: [ride, 4], aBorn: [born, 1] });
+    this.fill(this.dots, { position: [new Float32Array((born.length / 2) * 3), 3], aRide: [ride, 4], aBorn: [born, 2] });
   }
 
   // ---- life
@@ -487,6 +517,23 @@ export class City {
 
   heat(building, amount) {
     building.heat = Math.max(building.heat, amount);
+  }
+
+  /** Marks the latest commit as of a moment in time. */
+  markLatest(reveal) {
+    this.latest = this.moments.findLast((m) => m.u <= reveal) ?? null;
+    if (this.latest) {
+      const { building, storey, u } = this.latest;
+      this.uniforms.uLatest.value.set(building.number, storey.u, u);
+    } else this.uniforms.uLatest.value.setScalar(-9);
+  }
+
+  /** Where the label of the latest commit belongs on screen. */
+  latestPoint(camera, width, height) {
+    if (!this.latest) return null;
+    const { building: b, storey } = this.latest;
+    const v = new T.Vector3(b.x, (storey.y + storey.h) * b.stretch, b.z).project(camera);
+    return [(v.x * 0.5 + 0.5) * width, (0.5 - v.y * 0.5) * height];
   }
 
   /** A commit drops out of the sky onto its building. */

@@ -11,9 +11,11 @@ Private repositories depend on SCULPTURE_PRIVATE:
 
   hidden     (default) nothing about them is written
   anonymous  commits per day only, under an opaque id. No name, language,
-             message, hash or time of day. A day is published only
-             after it has ended (UTC), and private entries change once a
-             day, so nobody can watch the file to see when work happens
+             message, hash or time of day. All private entries change
+             together, at fixed steps of two hours (UTC), and count only
+             commits made before the step. Someone who watches the file can
+             tell when private work happens to within about two hours, and
+             no closer
 
 Workflow logs of a public repository are public as well, so nothing here
 prints the name of a private repository, and failures are reported by status
@@ -41,6 +43,7 @@ AUTOMATION = {"github-actions", "github-actions[bot]", "dependabot[bot]"}
 RECENT = 40
 KNOWN_SHAS = 300
 KNOWN_DAYS = 4
+PRIVATE_STEP = dt.timedelta(hours=2)
 
 
 class ApiError(Exception):
@@ -171,29 +174,49 @@ def list_repos(api, owner: str, include_private: bool) -> list[dict]:
     ]
 
 
+def step_start(now: dt.datetime) -> dt.datetime:
+    """Start of the current two-hour step, counted from midnight UTC."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight + (now - midnight) // PRIVATE_STEP * PRIVATE_STEP
+
+
+def moment(timestamp: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+
+
+def iso(when: dt.datetime) -> str:
+    return when.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def collect(api, owner, mode, key, previous=None, now=None) -> dict:
     now = now or dt.datetime.now(dt.timezone.utc)
     today = (now.date() - EPOCH).days
     before = {r["id"]: r for r in (previous or {}).get("repos", [])}
     entries = []
-    for repo in list_repos(api, owner, mode == "anonymous"):
+    repos = list_repos(api, owner, mode == "anonymous")
+    step = step_start(now)
+    as_of = iso(step)
+    if mode == "anonymous" and (previous or {}).get("privateAsOf") == as_of:
+        # Between two steps nothing private may change, not even the number of
+        # repositories. Only one that has become public leaves the group.
+        public = {opaque(key, "repo", r["id"]) for r in repos if not r["private"]}
+        entries = [
+            r for r in previous["repos"] if r.get("private") and r["id"] not in public
+        ]
+        repos = [r for r in repos if not r["private"]]
+    for repo in repos:
         private = repo["private"]
         rid = opaque(key, "repo", repo["id"]) if private else str(repo["id"])
-        if private:
-            # Must not depend on pushes: a changed version would show when
-            # they happen. Private repositories are read once a day instead.
-            version = opaque(key, "daily", repo["id"], today)
-        else:
-            version = opaque(
-                key, "version", repo["id"], repo["pushed_at"],
-                repo["default_branch"], repo["full_name"],
-            )
+        version = None if private else opaque(
+            key, "version", repo["id"], repo["pushed_at"],
+            repo["default_branch"], repo["full_name"],
+        )
         old = before.get(rid)
         # Trust only an entry of the same visibility, so that a repository
         # that turned private loses its published name at once.
         if old and bool(old.get("private")) != private:
             old = None
-        if old and old.get("v") == version:
+        if old and version and old.get("v") == version:
             entries.append(old)
             continue
         try:
@@ -207,7 +230,7 @@ def collect(api, owner, mode, key, previous=None, now=None) -> dict:
         if private:
             commits = [
                 c for c in commits
-                if day_number(c["commit"]["author"]["date"]) < today
+                if moment(c["commit"]["author"]["date"]) < step
             ]
         if not commits:
             continue
@@ -215,15 +238,13 @@ def collect(api, owner, mode, key, previous=None, now=None) -> dict:
             entry = {"id": rid, "private": True, "days": per_day(commits)}
         else:
             entry = describe(repo, commits, today)
-        entry["v"] = version
+            entry["v"] = version
         entries.append(entry)
     entries.sort(key=lambda r: (r["days"][0][0], r["id"]))
-    return {
-        "owner": owner,
-        "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "private": mode,
-        "repos": entries,
-    }
+    snapshot = {"owner": owner, "generated": iso(now), "private": mode}
+    if mode == "anonymous":
+        snapshot["privateAsOf"] = as_of
+    return {**snapshot, "repos": entries}
 
 
 def same_content(a: dict | None, b: dict) -> bool:
@@ -278,9 +299,7 @@ def main() -> int:
             snapshot["privateStale"] = True
 
     if same_content(previous, snapshot):
-        age = dt.datetime.fromisoformat(
-            snapshot["generated"].replace("Z", "+00:00")
-        ) - dt.datetime.fromisoformat(previous["generated"].replace("Z", "+00:00"))
+        age = moment(snapshot["generated"]) - moment(previous["generated"])
         if age < dt.timedelta(hours=args.heartbeat_hours):
             print("No new commits.")
             return 0
