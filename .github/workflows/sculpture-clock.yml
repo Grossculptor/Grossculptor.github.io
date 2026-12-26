@@ -1,0 +1,43 @@
+name: Sculpture Clock
+
+# Starts the next data update after a pause. GitHub's own scheduler can start
+# runs hours late or skip them, so the two workflows start each other:
+# Living Commit Sculpture -> this clock (waits) -> Living Commit Sculpture.
+#
+# The pause is the wait timer of the `sculpture-clock` environment, set to 30
+# minutes under Settings > Environments. No runner is used while it waits.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: sculpture-clock
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: sculpture-clock
+      deployment: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start the next update
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          waited=$(( $(date +%s) - $(date -d "$created" +%s) ))
+          # Without the timer the two workflows would restart each other nonstop.
+          if [ "$waited" -lt 1200 ]; then
+            echo "::warning::The clock stopped: give the sculpture-clock environment a wait timer of 30 minutes."
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            gh api -X POST -f ref=main \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/living-sculpture.yml/dispatches" && exit 0
+            sleep $((attempt * 20))
+          done
+          exit 1
